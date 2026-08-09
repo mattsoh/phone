@@ -1,6 +1,4 @@
-import { TwilioMessage } from './mfa';
-
-export default function parseCode(message: TwilioMessage): string | null {
+export default function parseCode(body: string): string | null {
 	// Add case-insensitive (`i`) modifier to regex. (we can't lowercase the
 	// message body before matching incase some codes are alpha case-sensitive).
 	// Make sure the code is in capture group 1
@@ -40,7 +38,7 @@ export default function parseCode(message: TwilioMessage): string | null {
 	regex.forEach((regex) => {
 		if (code) return; // skip if a code has already been found
 
-		const output = message.Body.match(regex);
+		const output = body.match(regex);
 		if (output && output[1]) {
 			code = output[1]; // first capture group
 		}

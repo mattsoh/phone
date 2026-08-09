@@ -56,11 +56,11 @@ function buildSlackMessage({
 	// Context footer
 	blocks.push({
 		type: 'context',
-		elements: buildMeta({
-			messageSid: passcode.twilioMessage.messageSid,
-			from: passcode.twilioMessage.from,
-			to: passcode.twilioMessage.to,
-		}),
+		elements: metaElements([
+			['From', passcode.twilioMessage.from],
+			['To', passcode.twilioMessage.to],
+			['Twilio MessageSid', passcode.twilioMessage.messageSid],
+		]),
 	});
 
 	let text = passcode.twilioMessage.body;
@@ -72,35 +72,18 @@ function buildSlackMessage({
 	return { channel, text, blocks };
 }
 
-function buildMeta({
-	messageSid,
-	to,
-	from,
-}: {
-	messageSid: string;
-	from: string;
-	to: string;
-}) {
-	const meta = [
-		singleMeta('From', from),
-		singleMeta('To', to),
-		singleMeta('Twilio MessageSid', messageSid),
-	];
-
-	return meta.filter((v) => v !== null); // Return non-null values
-
-	function singleMeta(title: string, value: string) {
-		// If the value is undefined or empty, return null
-		if (value === undefined || !value?.trim()) return null;
-
-		return {
+// Builds the elements of a Slack `context` block, skipping any entry whose
+// value is undefined or empty.
+export function metaElements(entries: Array<[string, string]>) {
+	return entries
+		.filter(([, value]) => value !== undefined && !!value?.trim())
+		.map(([title, value]) => ({
 			type: 'mrkdwn',
 			text: `*${title}:* ${value}`,
-		};
-	}
+		}));
 }
 
 const QUOTE_PREFIX = '>';
-function quote(text: string) {
+export function quote(text: string) {
 	return QUOTE_PREFIX + text.split('\n').join(`\n${QUOTE_PREFIX}`);
 }

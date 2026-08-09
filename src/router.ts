@@ -1,7 +1,12 @@
 import express, { Router, Request, Response } from 'express';
-import twilio from 'twilio';
 import { receiver as slackReceiver } from './utils/slack';
 import { handleTwilioMessage } from './helpers/mfa';
+import forwardCall, {
+	handleDialStatus,
+	DIAL_STATUS_PATH,
+} from './helpers/forwardCall';
+import { handleTranscription, TRANSCRIPTION_PATH } from './helpers/voicemail';
+import { verifyTwilioRequest } from './utils/twilioWebhook';
 import sourceCommit from './helpers/sourceCommit';
 import prisma from './utils/prisma';
 
@@ -53,16 +58,41 @@ router.get('/ping', healthCheck);
 // https://www.twilio.com/docs/messaging/guides/webhook-request
 router.post(
 	'/twilio/messaging',
-	// twilio.webhook(process.env.TWILIO_AUTH_TOKEN, {
-	// 	// This middleware verifies that the request is from Twilio
-	// 	url: 'https://mfa.hackclub.com',
-	// }),
+	verifyTwilioRequest,
 	async (req: Request, res: Response) => {
 		// Don't reply to incoming sms message
-		res.send(TWILIO_NO_REPLY);
+		res.type('text/xml').send(TWILIO_NO_REPLY);
 
 		await handleTwilioMessage(req.body);
 	}
 );
+
+// Receive incoming calls from Twilio and forward them on
+// https://www.twilio.com/docs/voice/twiml#twilios-request-to-your-application
+router.post(
+	'/twilio/voice',
+	verifyTwilioRequest,
+	(req: Request, res: Response) => {
+		console.log(req.body);
+
+		res.type('text/xml').send(forwardCall(req.body));
+	}
+);
+
+// Twilio reports back here once the forwarded call ends (or goes unanswered)
+router.post(DIAL_STATUS_PATH, verifyTwilioRequest, (req, res) => {
+	console.log(req.body);
+
+	res.type('text/xml').send(handleDialStatus(req.body));
+});
+
+// Twilio delivers the transcription of a recorded call here
+router.post(TRANSCRIPTION_PATH, verifyTwilioRequest, async (req, res) => {
+	console.log(req.body);
+
+	res.type('text/xml').send(TWILIO_NO_REPLY);
+
+	await handleTranscription(req.body);
+});
 
 export default router;

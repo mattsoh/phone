@@ -1,0 +1,22 @@
+import twilioClient from '../utils/twilio';
+import { TwilioMessage } from './mfa';
+
+export default async function forwardSms(message: TwilioMessage) {
+	const to = process.env.FORWARD_SMS_TO;
+	if (!to) return; // Forwarding is opt-in
+
+	// If the forwarding target is the one texting the Twilio number, don't echo
+	// their own message back to them.
+	if (to === message.From) return;
+
+	// Keep the original body first (and unmodified) so that iOS/Android can
+	// still detect and autofill the passcode from the forwarded message.
+	const body = `${message.Body}\n\n— forwarded from ${message.From}`;
+
+	const forwarded = await twilioClient().messages.create({
+		to,
+		from: message.To, // The Twilio number that received the SMS
+		body,
+	});
+	console.log(forwarded);
+}
