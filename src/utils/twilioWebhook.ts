@@ -1,5 +1,5 @@
 import twilio from 'twilio';
-import { RequestHandler } from 'express';
+import { Request, RequestHandler } from 'express';
 
 // The base URL Twilio uses to reach this app (e.g. `https://mfa.example.com`).
 //
@@ -10,22 +10,54 @@ import { RequestHandler } from 'express';
 const PUBLIC_URL = process.env.PUBLIC_URL;
 
 /**
- * Verifies that a request actually came from Twilio, rejecting it with a 403
- * otherwise. Must be mounted after the body-parser middleware, since the
- * signature covers the POST parameters.
+ * Verifies that a request actually came from Twilio, rejecting it otherwise.
+ * Must be mounted after the body-parser middleware, since the signature covers
+ * the POST parameters.
+ *
+ * This is hand-rolled rather than `twilio.webhook()` so that a rejection can say
+ * *why* it was rejected — the built-in middleware returns a bare 403, which
+ * surfaces as an unexplained "application error" on the call.
  */
 export const verifyTwilioRequest: RequestHandler = (req, res, next) => {
-	// Note: we pass `host`/`protocol` rather than `url`, because `url` is used
-	// verbatim as the *full* URL — it would have to include the path, which
-	// differs per route.
-	const middleware = twilio.webhook(
-		process.env.TWILIO_AUTH_TOKEN,
-		PUBLIC_URL
-			? { protocol: parsed().protocol, host: parsed().host }
-			: {} // Fall back to inferring from the request (local development)
-	);
+	const authToken = process.env.TWILIO_AUTH_TOKEN;
+	const signature = req.header('X-Twilio-Signature');
+	const url = requestUrl(req);
 
-	return middleware(req, res, next);
+	if (!authToken) {
+		console.error(
+			'[twilio] TWILIO_AUTH_TOKEN is not set, so webhook signatures cannot be verified'
+		);
+		res.status(500).type('text/plain').send('Webhook verification not configured');
+		return;
+	}
+
+	if (!signature) {
+		console.error(
+			`[twilio] Rejected ${req.method} ${req.originalUrl}: no X-Twilio-Signature ` +
+				`header. This request did not come from Twilio.`
+		);
+		res.status(400).type('text/plain').send('Missing X-Twilio-Signature');
+		return;
+	}
+
+	if (!twilio.validateRequest(authToken, signature, url, req.body || {})) {
+		console.error(
+			`[twilio] Rejected ${req.method} ${req.originalUrl}: signature mismatch.\n` +
+				`  Checked against: ${url}\n` +
+				`  That must match the URL configured in the Twilio Console exactly, ` +
+				`including the scheme and any port.\n` +
+				`  ${
+					PUBLIC_URL
+						? 'It comes from PUBLIC_URL — check it against the Console.'
+						: 'PUBLIC_URL is unset, so it was inferred from the request. Set ' +
+						  'PUBLIC_URL if this app runs behind a proxy.'
+				}`
+		);
+		res.status(403).type('text/plain').send('Twilio request validation failed');
+		return;
+	}
+
+	next();
 };
 
 /**
@@ -36,14 +68,18 @@ export const verifyTwilioRequest: RequestHandler = (req, res, next) => {
 export function callbackUrl(path: string): string {
 	if (!PUBLIC_URL) return path;
 
-	return `${PUBLIC_URL.replace(/\/$/, '')}${path}`;
+	return `${base()}${path}`;
 }
 
-function parsed() {
-	const url = new URL(PUBLIC_URL);
+// The URL Twilio would have signed for this request
+function requestUrl(req: Request): string {
+	if (PUBLIC_URL) return `${base()}${req.originalUrl}`;
 
-	return {
-		protocol: url.protocol.replace(/:$/, ''), // `https:` -> `https`
-		host: url.host, // Includes the port, if any
-	};
+	// Relies on `trust proxy` being set, otherwise the protocol reads as http
+	return `${req.protocol}://${req.get('host')}${req.originalUrl}`;
+}
+
+// Only meaningful when PUBLIC_URL is set; callers check first.
+function base(): string {
+	return (PUBLIC_URL || '').replace(/\/$/, '');
 }

@@ -1,27 +1,22 @@
-import { Prisma } from '@prisma/client';
 import { slack } from '../utils/slack';
-import prisma from '../utils/prisma';
 
-type PasscodeWithTwilioMessage = Prisma.PasscodeGetPayload<{
-	include: { twilioMessage: true };
-}>;
+// Everything needed to render the message, deliberately independent of the
+// database so that a passcode can be delivered without one.
+export type Passcode = {
+	code: string | null;
+	body: string;
+	from: string;
+	to: string;
+	messageSid: string;
+};
 
-export default async function sendSlackMessage(
-	passcode: PasscodeWithTwilioMessage
-) {
+export default async function sendSlackMessage(passcode: Passcode) {
 	const response = await slack.client.chat.postMessage(
 		buildSlackMessage({ channel: process.env.SLACK_MFA_CHANNEL_ID, passcode })
 	);
-	console.log(response);
 
-	const slackMessage = await prisma.slackMessage.create({
-		data: {
-			channel: response.channel,
-			ts: response.ts,
-			passcodeId: passcode.id,
-		},
-	});
-	console.log(slackMessage);
+	// Returned so the caller can record where this ended up
+	return { channel: response.channel, ts: response.ts };
 }
 
 function buildSlackMessage({
@@ -29,7 +24,7 @@ function buildSlackMessage({
 	passcode,
 }: {
 	channel: string;
-	passcode: PasscodeWithTwilioMessage;
+	passcode: Passcode;
 }) {
 	const blocks = [];
 
@@ -49,7 +44,7 @@ function buildSlackMessage({
 		type: 'section',
 		text: {
 			type: 'mrkdwn',
-			text: quote(passcode.twilioMessage.body),
+			text: quote(passcode.body),
 		},
 	});
 
@@ -57,13 +52,13 @@ function buildSlackMessage({
 	blocks.push({
 		type: 'context',
 		elements: metaElements([
-			['From', passcode.twilioMessage.from],
-			['To', passcode.twilioMessage.to],
-			['Twilio MessageSid', passcode.twilioMessage.messageSid],
+			['From', passcode.from],
+			['To', passcode.to],
+			['Twilio MessageSid', passcode.messageSid],
 		]),
 	});
 
-	let text = passcode.twilioMessage.body;
+	let text = passcode.body;
 	if (passcode.code) {
 		// Prefix with code (if found)
 		text = `[${passcode.code}] ` + text;

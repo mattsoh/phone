@@ -63,7 +63,14 @@ router.post(
 		// Don't reply to incoming sms message
 		res.type('text/xml').send(TWILIO_NO_REPLY);
 
-		await handleTwilioMessage(req.body);
+		// We've already responded, so swallow errors here rather than letting
+		// them escape as an unhandled rejection — Express doesn't catch those
+		// from async handlers, and Node exits the process on them.
+		try {
+			await handleTwilioMessage(req.body);
+		} catch (err) {
+			console.error('Failed to handle incoming SMS', err);
+		}
 	}
 );
 
@@ -92,7 +99,11 @@ router.post(TRANSCRIPTION_PATH, verifyTwilioRequest, async (req, res) => {
 
 	res.type('text/xml').send(TWILIO_NO_REPLY);
 
-	await handleTranscription(req.body);
+	try {
+		await handleTranscription(req.body);
+	} catch (err) {
+		console.error('Failed to handle call transcription', err);
+	}
 });
 
 export default router;

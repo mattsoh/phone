@@ -46,5 +46,7 @@ USER node
 # Expose the port that the application listens on.
 EXPOSE 3000
 
-# Run the application.
-CMD ["yarn", "start"]
+# Apply any pending database migrations before starting. On Heroku this is the
+# `release` phase in the Procfile, but a container has no equivalent hook, so
+# without this the schema is never created and every write fails with P2021.
+CMD ["sh", "-c", "npx prisma migrate deploy && yarn start"]
