@@ -10,8 +10,8 @@
 		"lint": "tslint -c tslint.json -p tsconfig.json --fix",
 		"test": "echo \"Error: no test specified\" && exit 1"
 	},
-	"repository": "https://github.com/hackclub/mfa",
-	"author": "Gary Tou <gary@garytou.com> (https://garytou.com)",
+	"repository": "https://github.com/mattsoh/mfa",
+	"author": "Matthew Soh <matthew@mattsoh.dev> (https://mattsoh.dev)",
 	"license": "MIT",
 	"prettier": "@garyhtou/prettier-config",
 	"devDependencies": {

@@ -24,7 +24,7 @@ router.use(express.urlencoded({ extended: true }));
 
 // Home page
 router.get('/', (req: Request, res: Response) => {
-	res.redirect('https://github.com/hackclub/mfa');
+	res.redirect('https://github.com/mattsoh/mfa');
 });
 
 // Health check endpoint. `/ping` is kept as an alias for backwards compat.
