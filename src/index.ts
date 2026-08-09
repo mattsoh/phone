@@ -7,8 +7,15 @@ var morgan = require('morgan'); // must be required otherwise tsc complains
 
 import router from './router';
 import errorHandlers from './helpers/errorHandlers';
+import sourceCommit from './helpers/sourceCommit';
+import forwardLogsToSlack from './utils/logForwarding';
+import { notifyNow } from './utils/notify';
 
 const PORT = process.env.PORT || 3000;
+
+// Mirror console output into Slack. Installed before anything else so that
+// start-up failures are forwarded too.
+forwardLogsToSlack();
 
 // Last line of defence. Node exits on an unhandled rejection, and a crashed
 // process delivers no passcodes at all until someone restarts it — staying up
@@ -36,7 +43,7 @@ app.use(router);
 // Handle errors
 app.use(errorHandlers);
 
-app.listen(PORT, () => {
+app.listen(PORT, async () => {
 	console.log(
 		'\n=============================\n' +
 			`Server listening on port ${PORT}` +
@@ -52,5 +59,14 @@ app.listen(PORT, () => {
 			`Slack channel:   ${process.env.SLACK_MFA_CHANNEL_ID || 'MISSING'}\n` +
 			`Forward SMS to:  ${process.env.FORWARD_SMS_TO || 'disabled'}\n` +
 			`Forward calls to:${process.env.FORWARD_CALLS_TO || 'disabled (voicemail only)'}\n`
+	);
+
+	// Announce the deploy. No mention — this is routine, and pinging on every
+	// restart would train you to ignore the ones that matter.
+	const hash = await sourceCommit();
+	await notifyNow(
+		`:rocket: MFA restarted${hash ? ` on build \`${hash.slice(0, 7)}\`` : ''} — ` +
+			`SMS forwarding ${process.env.FORWARD_SMS_TO ? 'on' : 'off'}, ` +
+			`call forwarding ${process.env.FORWARD_CALLS_TO ? 'on' : 'off'}`
 	);
 });

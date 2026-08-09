@@ -1,4 +1,5 @@
 import { slack } from '../utils/slack';
+import { mention } from '../utils/notify';
 
 // Everything needed to render the message, deliberately independent of the
 // database so that a passcode can be delivered without one.
@@ -27,6 +28,14 @@ function buildSlackMessage({
 	passcode: Passcode;
 }) {
 	const blocks = [];
+
+	// Ping whoever owns this number so it reaches their phone, not just Slack
+	if (mention()) {
+		blocks.push({
+			type: 'section',
+			text: { type: 'mrkdwn', text: mention().trim() },
+		});
+	}
 
 	// Easy-to-copy parsed code (if found)
 	if (passcode.code) {
@@ -63,6 +72,8 @@ function buildSlackMessage({
 		// Prefix with code (if found)
 		text = `[${passcode.code}] ` + text;
 	}
+	// Drives the mobile push notification, which reads `text` rather than blocks
+	text = mention() + text;
 
 	return { channel, text, blocks };
 }

@@ -1,4 +1,5 @@
 import { slack } from '../utils/slack';
+import { mention } from '../utils/notify';
 import { metaElements, quote } from './sendSlackMessage';
 import parseCode from './parseCode';
 
@@ -19,6 +20,14 @@ export async function handleTranscription(transcription: TwilioTranscription) {
 	const code = failed ? null : parseCode(transcription.TranscriptionText);
 
 	const blocks = [];
+
+	// Ping whoever owns this number so it reaches their phone, not just Slack
+	if (mention()) {
+		blocks.push({
+			type: 'section',
+			text: { type: 'mrkdwn', text: mention().trim() },
+		});
+	}
 
 	if (code) {
 		blocks.push({
@@ -49,6 +58,8 @@ export async function handleTranscription(transcription: TwilioTranscription) {
 		// Prefix with code (if found)
 		text = `[${code}] ` + text;
 	}
+	// Drives the mobile push notification, which reads `text` rather than blocks
+	text = mention() + text;
 
 	const response = await slack.client.chat.postMessage({
 		channel: process.env.SLACK_MFA_CHANNEL_ID,
